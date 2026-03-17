@@ -13,12 +13,13 @@ const steps = ['Account Type', 'Basic Info', 'Credentials'];
 
 export default function Register() {
   const navigate = useNavigate();
-  const { login } = useAuth();
+  const { register } = useAuth();
   const { notify } = useNotification();
   const [step, setStep] = useState(0);
   const [loading, setLoading] = useState(false);
+  const [apiError, setApiError] = useState<string | null>(null);
   const [role, setRole] = useState<'user' | 'professional'>('user');
-  const [form, setForm] = useState({ name: '', phone: '', email: '', password: '', confirmPassword: '' });
+  const [form, setForm] = useState({ name: '', lastName: '', phone: '', email: '', password: '', confirmPassword: '' });
   const [errors, setErrors] = useState<Record<string, string | undefined>>({});
   const [touched, setTouched] = useState<Record<string, boolean>>({});
 
@@ -80,11 +81,29 @@ export default function Register() {
     if (step < 2) { setStep(step + 1); return; }
 
     setLoading(true);
-    await new Promise(r => setTimeout(r, 1500));
-    login(role);
-    notify('success', 'Account created!', 'Welcome to JustMe. Let\'s get started.');
-    setLoading(false);
-    navigate(role === 'professional' ? '/professional' : '/user');
+    setApiError(null);
+    try {
+      // Separar nombre y apellido del campo name completo
+      const [firstName, ...rest] = form.name.trim().split(' ');
+      const lastName = rest.join(' ') || '-';
+
+      await register({
+        name: firstName,
+        lastName,
+        email: form.email,
+        password: form.password,
+        phone: form.phone,
+        role,
+      });
+      notify('success', '¡Cuenta creada!', 'Bienvenido/a a JustMe.');
+      navigate(role === 'professional' ? '/professional' : '/user');
+    } catch (err: any) {
+      const msg = err?.response?.data?.message || 'No se pudo crear la cuenta. Intenta de nuevo.';
+      setApiError(typeof msg === 'string' ? msg : msg[0]);
+      setStep(2); // Volver al último paso para mostrar el error
+    } finally {
+      setLoading(false);
+    }
   };
 
   const pwdStrength = getPasswordStrength(form.password);
@@ -209,6 +228,21 @@ export default function Register() {
                       )}
                     </AnimatePresence>
                   </div>
+                </motion.div>
+              )}
+            </AnimatePresence>
+
+            {/* API Error */}
+            <AnimatePresence>
+              {apiError && (
+                <motion.div
+                  className="field-error"
+                  style={{ background: 'var(--error-50)', padding: '10px 14px', borderRadius: '8px', display: 'flex', gap: '8px', alignItems: 'center', marginTop: '8px' }}
+                  initial={{ opacity: 0, y: -5 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -5 }}
+                >
+                  <AlertCircle size={16} /> {apiError}
                 </motion.div>
               )}
             </AnimatePresence>

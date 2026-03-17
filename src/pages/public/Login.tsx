@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Mail, Lock, Eye, EyeOff, ArrowRight, Sparkles, User, Scissors, ShieldCheck, AlertCircle } from 'lucide-react';
+import { Mail, Lock, Eye, EyeOff, ArrowRight, Sparkles, AlertCircle } from 'lucide-react';
 import { Button, Input } from '../../components/ui';
 import { Scene3D } from '../../components/three/Scene3D';
 import { useAuth } from '../../context/AuthContext';
@@ -17,7 +17,7 @@ export default function Login() {
   const [password, setPassword] = useState('');
   const [showPwd, setShowPwd] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [role, setRole] = useState<'user' | 'professional' | 'admin'>('user');
+  const [apiError, setApiError] = useState<string | null>(null);
   const [errors, setErrors] = useState<{ email?: string; password?: string }>({});
   const [touched, setTouched] = useState<{ email?: boolean; password?: boolean }>({});
 
@@ -44,17 +44,30 @@ export default function Login() {
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
+    setApiError(null);
     setTouched({ email: true, password: true });
     if (!validate()) return;
 
     setLoading(true);
-    await login(role);
-    notify('success', 'Welcome back!', 'You have been logged in successfully.');
-    setLoading(false);
-    
-    if (role === 'admin') navigate('/admin');
-    else if (role === 'professional') navigate('/professional');
-    else navigate('/user');
+    try {
+      const user = await login(email, password);
+      notify('success', '¡Bienvenido de nuevo!', 'Sesión iniciada correctamente.');
+      
+      // Determinar rol directamente desde los roles que devuelve el backend
+      const roleNames = user.roles?.map((r) => r.name.toLowerCase()) || [];
+      const userRole = roleNames.includes('admin') ? 'admin' 
+                     : roleNames.includes('professional') ? 'professional' 
+                     : 'user';
+
+      if (userRole === 'admin') navigate('/admin');
+      else if (userRole === 'professional') navigate('/professional');
+      else navigate('/user');
+    } catch (err: any) {
+      const msg = err?.response?.data?.message || 'Credenciales incorrectas. Intenta de nuevo.';
+      setApiError(typeof msg === 'string' ? msg : msg[0]);
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
@@ -91,21 +104,20 @@ export default function Login() {
           <h1>Sign in</h1>
           <p className="login-subtitle">Enter your credentials to access your account</p>
 
-          {/* Role Selector */}
-          <div className="role-selector">
-            {(['user', 'professional', 'admin'] as const).map(r => (
-              <motion.button
-                key={r}
-                className={`role-btn ${role === r ? 'role-btn-active' : ''}`}
-                onClick={() => setRole(r)}
-                type="button"
-                whileHover={{ scale: 1.03 }}
-                whileTap={{ scale: 0.97 }}
+          {/* API Error */}
+          <AnimatePresence>
+            {apiError && (
+              <motion.div
+                className="field-error"
+                style={{ background: 'var(--error-50)', padding: '10px 14px', borderRadius: '8px', display: 'flex', gap: '8px', alignItems: 'center' }}
+                initial={{ opacity: 0, y: -5 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -5 }}
               >
-                {r === 'user' ? <><User size={16} /> Client</> : r === 'professional' ? <><Scissors size={16} /> Professional</> : <><ShieldCheck size={16} /> Admin</>}
-              </motion.button>
-            ))}
-          </div>
+                <AlertCircle size={16} /> {apiError}
+              </motion.div>
+            )}
+          </AnimatePresence>
 
           <form onSubmit={handleLogin} className="login-form">
             <div className="form-field">
